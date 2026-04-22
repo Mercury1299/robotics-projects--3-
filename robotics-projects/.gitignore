@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+env/
+.venv/
+
+# ML models (large files — run train_model.py to regenerate)
+*.pkl
+*.pt
+*.caffemodel
+
+# Secrets
+.env
+*.key
+
+# Data
+data/
+logs/
+photos/
+alerts/
+reports/output/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Arduino build
+*.elf
+*.hex
+build/

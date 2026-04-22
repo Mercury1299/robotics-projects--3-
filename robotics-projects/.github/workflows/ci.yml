@@ -1,0 +1,88 @@
+name: CI — Lint & Test Python Projects
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-irrigation:
+    name: 🌾 Smart Irrigation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r 1_smart_irrigation/requirements.txt
+      - run: python 1_smart_irrigation/ml/train_model.py
+      - run: python -c "
+          import sys; sys.path.insert(0,'1_smart_irrigation/src');
+          from sensor_reader import SensorReader
+          from config import ZONE_CONFIG
+          sr = SensorReader(ZONE_CONFIG)
+          readings = sr.read_all_zones()
+          assert len(readings) == 4, 'Expected 4 zone readings'
+          for z, r in readings.items():
+              assert 0 <= r.moisture_percent <= 100
+              assert r.is_simulated == True
+          print('✅ Sensor simulation OK')
+          "
+      - run: python -c "
+          import sys; sys.path.insert(0,'1_smart_irrigation/ml')
+          from predict import IrrigationPredictor
+          p = IrrigationPredictor()
+          d = p.predict_duration('wheat', 35.0, 28.0, 65.0)
+          assert 30 <= d <= 600, f'Duration {d} out of range'
+          print(f'✅ ML prediction OK: {d}s for wheat')
+          "
+
+  test-cattle:
+    name: 🐄 Cattle Health
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install numpy python-dotenv
+      - run: python -c "
+          import sys; sys.path.insert(0,'2_cattle_health/src')
+          from health_scorer import HealthScorer
+          from datetime import datetime
+          scorer = HealthScorer()
+          history = [{'ts': datetime.now(), 'behavior': 'limping', 'bbox': [0,0,100,300], 'kpts': []} for _ in range(20)]
+          result = scorer.score(1, [], [0,0,200,400], history, {'temperature_celsius': 36})
+          assert result['score'] < 60, f'Expected low score for limping animal, got {result[\"score\"]}'
+          print(f'✅ Health scorer OK: score={result[\"score\"]} severity={result[\"severity\"]}')
+          "
+
+  test-pothole:
+    name: 🚗 Pothole Detection
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install opencv-python numpy flask requests python-dotenv
+      - run: python -c "
+          import sys; sys.path.insert(0,'3_pothole_detection/src')
+          from gps_reader import GPSReader
+          gps = GPSReader()
+          fix = gps.get_fix()
+          assert fix is not None
+          assert 30 <= fix.latitude <= 33, 'Expected Jalandhar-area coordinates'
+          print(f'✅ GPS simulation OK: {fix.latitude:.5f},{fix.longitude:.5f}')
+          "
+      - run: python -c "
+          import sys; sys.path.insert(0,'3_pothole_detection/src')
+          from database import init_db, get_conn, save_pothole, get_all_potholes
+          import tempfile, os
+          db = os.path.join(tempfile.mkdtemp(), 'test.db')
+          init_db(db)
+          conn = get_conn(db)
+          save_pothole(conn, 31.326, 75.576, 234, 'severe', 0.92, 9500, 15.0, 8)
+          rows = get_all_potholes(conn)
+          assert len(rows) == 1
+          assert rows[0]['severity'] == 'severe'
+          print('✅ Pothole DB OK')
+          "
